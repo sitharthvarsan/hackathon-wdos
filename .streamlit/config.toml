@@ -1,0 +1,16 @@
+# WDOS — Streamlit theme (JMAN brand)
+# Primary = JMAN Bright Purple; clean white base with a soft lavender-tinted canvas.
+# Palette anchors: Deep Navy #0F0956 → Bright Purple #7617A2 → Highlight Magenta #A11CC5.
+[theme]
+base = "light"
+primaryColor = "#7617A2"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F3FB"
+textColor = "#140A45"
+font = "sans serif"
+
+[client]
+showErrorDetails = true
+
+[server]
+headless = true

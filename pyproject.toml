@@ -1,0 +1,119 @@
+[project]
+name = "wdos"
+version = "0.1.0"
+description = "Workforce Decision Operating System — demand-supply alignment intelligence"
+readme = "README.md"
+license = { text = "Proprietary" }
+requires-python = ">=3.11"
+
+# ---------------------------------------------------------------------------
+# Core dependencies — required for all targets (API + UI + Engine)
+# ---------------------------------------------------------------------------
+dependencies = [
+    # Web
+    "fastapi>=0.138",
+    "uvicorn[standard]>=0.49",
+    "pydantic>=2.13",
+    "pydantic-settings>=2.14",
+    # UI
+    "streamlit>=1.58",
+    # Data
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "pyarrow>=14.0",
+    "openpyxl>=3.1",
+    # ML / matching
+    "scikit-learn>=1.4",
+    # Optimisation (ILP planning mode)
+    "ortools>=9.10",
+]
+
+# ---------------------------------------------------------------------------
+# Optional dependency groups
+# ---------------------------------------------------------------------------
+
+[project.optional-dependencies]
+
+# Layer 3 semantic skill matching (MiniLM). Gracefully disabled if absent.
+semantic = [
+    "sentence-transformers>=3.0",
+    "torch>=2.0",
+]
+
+# Development tooling
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",          # FastAPI async test client
+    "ruff>=0.8",
+    "mypy>=1.10",
+    "pandas-stubs>=2.2",
+]
+
+# ---------------------------------------------------------------------------
+# Build system (uv / hatchling — no build step needed for apps)
+# ---------------------------------------------------------------------------
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# ---------------------------------------------------------------------------
+# uv workspace settings
+# ---------------------------------------------------------------------------
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "httpx>=0.27",
+    "ruff>=0.8",
+]
+
+# ---------------------------------------------------------------------------
+# Ruff linting and formatting
+# ---------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",    # line too long — handled by formatter
+    "B008",    # FastAPI depends on function-call defaults
+    "SIM108",  # ternary preference — readability first
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["config", "core", "application", "api", "ui", "optimisation"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------------------
+# Mypy
+# ---------------------------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+strict = false
+warn_return_any = false
+exclude = ["tests/", "scripts/"]
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::UserWarning",
+]

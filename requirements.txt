@@ -1,0 +1,17 @@
+﻿fastapi==0.138.0
+uvicorn[standard]==0.49.0
+pydantic==2.13.4
+pydantic-settings==2.14.2
+streamlit==1.58.0
+pandas==3.0.3
+numpy==2.3.5
+pyarrow==24.0.0
+openpyxl==3.1.5
+scikit-learn==1.9.0
+ortools==9.15.6755
+pytest==9.1.1
+# Optional: semantic skill matching (Layer 3 - MiniLM)
+# sentence-transformers>=3.0
+# torch>=2.0
+openai==2.44.0
+python-dotenv==1.2.2
