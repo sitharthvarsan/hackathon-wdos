@@ -28,6 +28,39 @@ from core.trust.trust_engine import TrustEngine
 
 logger = logging.getLogger(__name__)
 
+# job_name keyword → canonical COE (used as Layer-3 fallback when neither
+# skill data nor project allocation can determine COE)
+_JOB_COE_KEYWORDS: list[tuple[str, str]] = [
+    ("Technology Solutions Architect",  "Technical Solution Architecture"),
+    ("Solutions Architect",             "Technical Solution Architecture"),
+    ("Data Engineer",                   "Data Engineering"),
+    ("Data Scientist",                  "Data Science"),
+    ("ML Engineer",                     "Data Science"),
+    ("Machine Learning",                "Data Science"),
+    ("Full Stack",                      "Full Stack"),
+    ("Software Engineer",               "Full Stack"),
+    ("Solutions Enabler",               "Consulting"),
+    ("Solutions Consultant",            "Consulting"),
+    ("Senior Consultant",               "Consulting"),
+    ("Associate Consultant",            "Consulting"),
+    ("Consultant",                      "Consulting"),
+    ("Power BI",                        "Power BI & Consulting"),
+    ("BI Developer",                    "Power BI & Consulting"),
+    ("TechOps",                         "Techops & Automation"),
+    ("DevOps",                          "Techops & Automation"),
+    ("Automation",                      "Techops & Automation"),
+]
+
+
+def _coe_from_job_name(job: str | None) -> str | None:
+    if not job or not isinstance(job, str):
+        return None
+    job_lower = job.lower()
+    for keyword, coe in _JOB_COE_KEYWORDS:
+        if keyword.lower() in job_lower:
+            return coe
+    return None
+
 
 class SupplyIntelligence:
     """
@@ -176,9 +209,22 @@ class SupplyIntelligence:
         cap["active_project_count"] = cap["active_project_count"].fillna(0).astype(int)
         cap["remaining_fte"] = (100.0 - cap["total_allocated_fte"]).round(2)
 
-        # COE: from skill data; fall back to department name
+        # COE: 3-layer inference
+        #  Layer 1 — skill data (most authoritative: assessed skill score)
+        #  Layer 2 — project tech_coe voting (employee's allocation history)
+        #  Layer 3 — job_name keyword matching (last resort for no-project employees)
         cap = cap.merge(coe_series, on="employee_id", how="left")
+
+        proj_df = self._engine.get("project")
+        project_coe = self._infer_coe_from_projects(alloc_df, proj_df)
+        cap = cap.merge(project_coe, on="employee_id", how="left")
+        cap["coe"] = cap["coe"].fillna(cap["coe_from_projects"])
+
+        job_coe = cap["job_name"].map(_coe_from_job_name)
+        cap["coe"] = cap["coe"].fillna(job_coe)
+
         cap["coe"] = cap["coe"].fillna(cap["department"])
+        cap.drop(columns=["coe_from_projects"], inplace=True, errors="ignore")
 
         self._capacity_df = cap
         logger.info(
@@ -215,6 +261,62 @@ class SupplyIntelligence:
             )
 
         return primary_coe
+
+    def _infer_coe_from_projects(
+        self, alloc_df: pd.DataFrame, proj_df: pd.DataFrame
+    ) -> pd.DataFrame:
+        """
+        Vote on each employee's COE from the tech_coe tags on projects they are
+        allocated to. A single project may have multiple COEs separated by ';'
+        (e.g. 'Data Engineering;BI and Reporting') — each segment votes equally.
+        Returns a DataFrame with columns [employee_id, coe_from_projects].
+        """
+        if "tech_coe" not in proj_df.columns:
+            return pd.DataFrame(columns=["employee_id", "coe_from_projects"])
+
+        # Map raw project tech_coe strings to canonical COE names
+        TECH_COE_MAP: dict[str, str] = {
+            "Data Engineering":         "Data Engineering",
+            "BI and Reporting":         "Power BI & Consulting",
+            "Data Science":             "Data Science",
+            "TechOps and Automation":   "Techops & Automation",
+            "Techops and Automation":   "Techops & Automation",
+            "Full Stack":               "Full Stack",
+            "Consulting":               "Consulting",
+            "Solution Engineering":     "Solution Engineering",
+            "Technical Solution Architecture": "Technical Solution Architecture",
+        }
+
+        proj_coe = proj_df[["project_id", "tech_coe"]].dropna(subset=["tech_coe"])
+
+        # Expand multi-value 'Data Engineering;BI and Reporting' rows
+        rows = []
+        for _, r in proj_coe.iterrows():
+            for segment in str(r["tech_coe"]).split(";"):
+                canonical = TECH_COE_MAP.get(segment.strip())
+                if canonical:
+                    rows.append({"project_id": r["project_id"], "coe_vote": canonical})
+        if not rows:
+            return pd.DataFrame(columns=["employee_id", "coe_from_projects"])
+
+        votes = pd.DataFrame(rows)
+        joined = alloc_df[["employee_id", "project_id"]].dropna().merge(
+            votes, on="project_id", how="inner"
+        )
+        if joined.empty:
+            return pd.DataFrame(columns=["employee_id", "coe_from_projects"])
+
+        # Pick the most-voted COE per employee
+        top = (
+            joined.groupby(["employee_id", "coe_vote"])
+            .size()
+            .reset_index(name="votes")
+        )
+        idx = top.groupby("employee_id")["votes"].idxmax()
+        result = top.loc[idx, ["employee_id", "coe_vote"]].rename(
+            columns={"coe_vote": "coe_from_projects"}
+        )
+        return result.reset_index(drop=True)
 
     def _get_employee_index(self) -> dict[str, EmployeeSnapshot]:
         """Build employee_id -> EmployeeSnapshot dict (cached)."""

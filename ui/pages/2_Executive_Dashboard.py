@@ -30,7 +30,7 @@ page_header("Executive Dashboard",
             "📊")
 _, col_btn = st.columns([5, 1])
 with col_btn:
-    gen = st.button("✨ AI Briefing", type="primary", use_container_width=True)
+    gen = st.button("✨ AI Briefing", type="primary", width='stretch')
 
 if gen or st.session_state.get("exec_briefing"):
     st.session_state["exec_briefing"] = True
@@ -179,7 +179,7 @@ with q3:
                     "Weekly Revenue": f"£{d['fte']/100 * 600 * 5:,.0f}",
                     "Status": "⚠️ Overdue" if d["is_overdue"] else "Pending Assignment",
                 })
-            st.dataframe(pd.DataFrame(rev_rows), hide_index=True, use_container_width=True)
+            st.dataframe(pd.DataFrame(rev_rows), hide_index=True, width='stretch')
 
         _q3 = f"Action the {cost['undecided']} unassigned confirmed demands in the Decision Hub. Assigning all would protect £{cost['weekly_revenue_at_risk_gbp']:,.0f}/week — approximately £{cost['weekly_revenue_at_risk_gbp']*52/1000:.0f}k annually."
         st.markdown(f'<div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:8px;padding:10px;margin-top:8px"><b>⚡ Recommended Action:</b><br><span style="font-size:13px">{_q3}</span></div>', unsafe_allow_html=True)
@@ -208,7 +208,7 @@ with q4:
                 return ""
 
             st.dataframe(display_df.style.map(_color_overloaded, subset=["Overloaded"]),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width='stretch')
 
             worst_coe = coe_df.iloc[0] if not coe_df.empty else None
             if worst_coe is not None and worst_coe["over_allocated"] > 0:
@@ -280,7 +280,7 @@ try:
                 if isinstance(val, str) and val.startswith("+"): return "color:#065f46;font-weight:700"
                 return ""
             df = pd.DataFrame(rows)
-            st.dataframe(df.style.map(_gap_color, subset=["Gap"]), hide_index=True, use_container_width=True)
+            st.dataframe(df.style.map(_gap_color, subset=["Gap"]), hide_index=True, width='stretch')
             shortages = [r for r in rows if "Shortage" in r["Outlook"]]
             if shortages:
                 st.warning(f"⚠️ {len(shortages)} practice areas face a staffing shortage. Consider hiring or contractor planning.")
@@ -324,7 +324,7 @@ try:
         prows = [{"Practice Area": i.label, "Unstaffed Demand": f"{i.demand_fte:.0f}% FTE",
                   "Weekly Revenue": f"£{i.weekly_revenue:,.0f}"} for i in pf.pressure_by_practice]
         st.markdown("**Where the unstaffed demand sits**")
-        st.dataframe(pd.DataFrame(prows), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(prows), hide_index=True, width='stretch')
 
     if st.button("✨ Generate Strategic Narrative", type="primary"):
         with st.spinner("Drafting executive narrative..."):

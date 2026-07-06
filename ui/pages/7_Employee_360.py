@@ -281,7 +281,7 @@ with right:
           <div style="font-size:11px;color:#374151;margin-top:6px">£{o.weekly_revenue:,.0f}/wk · {o.recommendation}</div>
         </div>""", unsafe_allow_html=True)
         if st.button(f"Open {o.demand_id} in Decision Hub →", key=f"opp_{o.demand_id}",
-                     use_container_width=True):
+                     width='stretch'):
             st.session_state.sel_demand = o.demand_id
             st.switch_page("pages/1_Decision_Hub.py")
 
@@ -309,7 +309,7 @@ with right:
     # AI summary
     st.markdown(f'<div class="e360-sectitle" style="margin-top:6px">{IC_AI} AI SUMMARY</div>',
                 unsafe_allow_html=True)
-    if st.button("✨ Generate AI staffing summary", use_container_width=True, type="primary",
+    if st.button("✨ Generate AI staffing summary", width='stretch', type="primary",
                  key="ai_summary_btn"):
         top_skills = ", ".join(f"{s.name} ({s.level})" for s in p.skills[:6]) or "no assessed skills"
         top_opp = (f"{p.opportunities[0].client} ({p.opportunities[0].match_score*100:.0f}% match)"

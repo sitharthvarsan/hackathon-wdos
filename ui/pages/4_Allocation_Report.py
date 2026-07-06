@@ -83,7 +83,7 @@ with tab_report:
     st.caption(f"{len(show)} of {len(df)} Delivery employees · "
                "**click any row, then open the full Employee 360° profile**")
     event = st.dataframe(
-        show, hide_index=True, use_container_width=True, height=460,
+        show, hide_index=True, width='stretch', height=460,
         on_select="rerun", selection_mode="single-row", key="alloc_table",
     )
     sel_rows = event.selection.rows if event and event.selection else []
@@ -94,7 +94,7 @@ with tab_report:
         with bc1:
             st.success(f"Selected **{picked}**")
         with bc2:
-            if st.button(f"👤 Open {picked} — Employee 360° →", use_container_width=True,
+            if st.button(f"👤 Open {picked} — Employee 360° →", width='stretch',
                          type="primary"):
                 st.switch_page("pages/7_Employee_360.py")
 
@@ -109,7 +109,7 @@ with tab_free:
         "employee_id": "Employee", "job_name": "Role", "coe": "Practice",
         "days_to_free": "Days Until Free", "utilisation_pct": "Current %",
     })[["Employee", "Role", "Practice", "Current %", "Days Until Free", "Next Free"]]
-    st.dataframe(soon, hide_index=True, use_container_width=True, height=460)
+    st.dataframe(soon, hide_index=True, width='stretch', height=460)
 
 # ── SHADOW RESOURCES ─────────────────────────────────────────────────────────
 with tab_shadow:
@@ -126,7 +126,7 @@ with tab_shadow:
             "employee_id": "Employee", "project_id": "Project",
             "timesheet_entries": "Timesheet Entries",
         }).head(200)
-        st.dataframe(sv, hide_index=True, use_container_width=True, height=400)
+        st.dataframe(sv, hide_index=True, width='stretch', height=400)
 
 # ── DATA GAP ─────────────────────────────────────────────────────────────────
 with tab_gap:

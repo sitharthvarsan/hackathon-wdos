@@ -335,8 +335,13 @@ class TrustEngine:
                         for i in report.issues
                     ],
                 }
+                def _serial(obj):
+                    import numpy as np
+                    if isinstance(obj, (np.integer,)): return int(obj)
+                    if isinstance(obj, (np.floating,)): return float(obj)
+                    raise TypeError(f"Not serializable: {type(obj)}")
                 out_path.write_text(
-                    json.dumps(report_dict, indent=2, ensure_ascii=False),
+                    json.dumps(report_dict, indent=2, ensure_ascii=False, default=_serial),
                     encoding="utf-8",
                 )
             except Exception as exc:

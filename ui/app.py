@@ -146,20 +146,20 @@ with col_right:
         Review AI recommendations,<br>simulate impact, approve.
       </div>
     </div>""", unsafe_allow_html=True)
-    if st.button("▶  Start Decision Queue", type="primary", use_container_width=True):
+    if st.button("▶  Start Decision Queue", type="primary", width='stretch'):
         st.switch_page("pages/1_Decision_Hub.py")
     st.write("")
-    if st.button("📊  Executive Dashboard", use_container_width=True):
+    if st.button("📊  Executive Dashboard", width='stretch'):
         st.switch_page("pages/2_Executive_Dashboard.py")
-    if st.button("🩺  Project Health", use_container_width=True):
+    if st.button("🩺  Project Health", width='stretch'):
         st.switch_page("pages/3_Project_Health.py")
-    if st.button("📋  Allocation Report", use_container_width=True):
+    if st.button("📋  Allocation Report", width='stretch'):
         st.switch_page("pages/4_Allocation_Report.py")
-    if st.button("👤  Employee 360°", use_container_width=True):
+    if st.button("👤  Employee 360°", width='stretch'):
         st.switch_page("pages/7_Employee_360.py")
-    if st.button("🧭  Can We Take This On?", use_container_width=True):
+    if st.button("🧭  Can We Take This On?", width='stretch'):
         st.switch_page("pages/5_Capacity_Check.py")
-    if st.button("🤖  AI Copilot", use_container_width=True):
+    if st.button("🤖  AI Copilot", width='stretch'):
         st.switch_page("pages/6_AI_Copilot.py")
 
 st.divider()

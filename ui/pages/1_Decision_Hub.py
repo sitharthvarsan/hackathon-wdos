@@ -143,7 +143,7 @@ col_q, col_r, col_s = st.columns([1.4, 2.6, 2.0])
 with col_q:
     st.markdown('<div class="sec">Open Cases</div>', unsafe_allow_html=True)
 
-    nl = st.text_input("", placeholder="🔍  Search: 'Analytics engineer July'",
+    nl = st.text_input("Search demands", placeholder="🔍  Search: 'Analytics engineer July'",
                        key="nl_input", label_visibility="collapsed")
     if nl and nl != st.session_state.nl_query:
         st.session_state.nl_query = nl
@@ -187,7 +187,7 @@ with col_q:
           </div>
         </div>""", unsafe_allow_html=True)
 
-        if st.button("Select →", key=f"sel_{demand.demand_id}", use_container_width=True):
+        if st.button("Select →", key=f"sel_{demand.demand_id}", width='stretch'):
             st.session_state.sel_demand = demand.demand_id
             st.session_state.sel_employee = None
             st.session_state.show_sim = False
@@ -302,7 +302,7 @@ with col_r:
                         st.rerun()
                 else:
                     with b1:
-                        if st.button("✓ Assign Now", type="primary", use_container_width=True,
+                        if st.button("✓ Assign Now", type="primary", width='stretch',
                                      help="Approve top recommendation immediately"):
                             decided_by = "Manager"
                             app.record_decision(
@@ -316,15 +316,15 @@ with col_r:
                             st.session_state.confirmed[demand_id] = top.employee_id
                             st.rerun()
                     with b2:
-                        if st.button("⟳ Alternatives", use_container_width=True):
+                        if st.button("⟳ Alternatives", width='stretch'):
                             st.session_state.show_all_cands = not st.session_state.show_all_cands
                     with b3:
-                        if st.button("▶ Simulate", use_container_width=True):
+                        if st.button("▶ Simulate", width='stretch'):
                             st.session_state.sel_employee = top.employee_id
                             st.session_state.show_sim = True
                             st.rerun()
                     with b4:
-                        if st.button("✨ Ask AI", use_container_width=True):
+                        if st.button("✨ Ask AI", width='stretch'):
                             key = f"{demand_id}_{top.employee_id}"
                             s = st.session_state.show_explain
                             if key in s: s.discard(key)
@@ -367,19 +367,19 @@ with col_r:
                                 """, unsafe_allow_html=True)
                             with r2:
                                 if st.button("Compare", key=f"cmp_{demand_id}_{rec.employee_id}",
-                                             use_container_width=True,
+                                             width='stretch',
                                              help=f"Compare {rec.employee_id} vs top pick {recs[0].employee_id}"):
                                     st.session_state.compare_with = rec.employee_id
                                     st.rerun()
                             with r3:
                                 if st.button("Simulate", key=f"sim_{demand_id}_{rec.employee_id}",
-                                             use_container_width=True):
+                                             width='stretch'):
                                     st.session_state.sel_employee = rec.employee_id
                                     st.session_state.show_sim = True
                                     st.rerun()
                             with r4:
                                 if st.button("Assign", key=f"asgn_{demand_id}_{rec.employee_id}",
-                                             use_container_width=True):
+                                             width='stretch'):
                                     # Assigning a non-top candidate = Business Exception.
                                     app.record_decision(
                                         demand_id=demand_id,
@@ -526,7 +526,7 @@ with col_s:
 
             approve_cols = st.columns(2)
             with approve_cols[0]:
-                if st.button("✓ Confirm Assignment", type="primary", use_container_width=True,
+                if st.button("✓ Confirm Assignment", type="primary", width='stretch',
                              disabled=not decided_by.strip()):
                     app.record_decision(
                         demand_id=demand_id,
@@ -542,7 +542,7 @@ with col_s:
                     cached_cost_of_indecision.clear()
                     st.rerun()
             with approve_cols[1]:
-                if st.button("← Back to Compare", use_container_width=True):
+                if st.button("← Back to Compare", width='stretch'):
                     st.session_state.show_sim = False
                     st.rerun()
 

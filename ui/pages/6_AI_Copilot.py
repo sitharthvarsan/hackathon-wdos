@@ -60,7 +60,7 @@ with col_left:
             placeholder="Ask anything — e.g. 'Why is the health score moderate?' or 'Can we take on Project Alpha?'",
             label_visibility="collapsed",
         )
-        submitted = st.form_submit_button("Send →", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Send →", type="primary", width='stretch')
 
     if submitted and user_q.strip():
         st.session_state.chat_history.append({"role": "user", "content": user_q})
@@ -98,7 +98,7 @@ with col_right:
     ]
 
     for label, question in PRESETS:
-        if st.button(label, use_container_width=True, key=f"preset_{label}"):
+        if st.button(label, width='stretch', key=f"preset_{label}"):
             st.session_state.chat_history.append({"role": "user", "content": question})
             with st.spinner("AI is thinking... (may take up to 30s on first request)"):
                 try:
@@ -113,7 +113,7 @@ with col_right:
     # ── GENERATE FULL BRIEFING ────────────────────────────────────────────────
     st.markdown('<div class="sec">Executive Briefing</div>', unsafe_allow_html=True)
     st.caption("Generate a board-ready paragraph from today's live data.")
-    if st.button("✨ Generate Weekly Briefing", use_container_width=True, type="primary"):
+    if st.button("✨ Generate Weekly Briefing", width='stretch', type="primary"):
         with st.spinner("Drafting executive briefing... (may take up to 30s)"):
             try:
                 briefing = app.generate_briefing()  # bypass stale cache

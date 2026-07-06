@@ -167,11 +167,12 @@ def explain_recommendation(
     """
     key = _cache_key("explain", employee_id, demand_id, composite_score)
     system = (
-        "You are a senior resource manager at a consulting firm. "
-        "Explain candidate recommendations in clear, jargon-free language. "
-        "Be specific — reference actual data points. Never say 'based on the data'. "
-        "Output exactly three lines separated by '|': "
-        "HEADLINE (max 12 words) | DETAIL (max 40 words) | CONFIDENCE_NOTE (max 15 words)"
+        "You are a resource manager. Use simple, plain English — no jargon. "
+        "Always mention the actual score and numbers given to you. "
+        "Output exactly three parts separated by '|': "
+        "HEADLINE (max 12 words, say why they are a good fit) | "
+        "DETAIL (max 40 words, use plain English, mention 2-3 specific numbers from the evidence) | "
+        "CONFIDENCE_NOTE (max 15 words, say how sure we are and why)"
     )
     ev_text = ", ".join(f"{e['factor']} {e['value']:.2f}" for e in evidence)
     user = (
@@ -213,10 +214,15 @@ def generate_briefing(snapshot: dict) -> str:
     """
     key = _cache_key("briefing", snapshot)
     system = (
-        "You are a Chief Resource Officer preparing a weekly board briefing. "
-        "Write one professional paragraph (120–160 words) summarising workforce health. "
-        "Be direct. Lead with the headline number. Use full sentences. "
-        "Do NOT use bullet points or headers."
+        "You are a workforce advisor giving a simple weekly update to management. "
+        "Use plain, everyday English — no corporate jargon. "
+        "Structure your answer as bullet points, NOT a paragraph. "
+        "Always quote the actual numbers given to you (scores, counts, percentages, £ amounts). "
+        "Format:\n"
+        "• Start with 1 sentence: overall health in simple words + the RIS score\n"
+        "• 3-4 bullets: what is going well, what needs attention, biggest risk right now\n"
+        "• 1 final bullet: the single most important action to take this week\n"
+        "Keep each bullet under 20 words. Be specific, not vague."
     )
     user = json.dumps(snapshot, default=str, indent=2)
     try:
@@ -266,13 +272,15 @@ def compare_candidates(demand_context: dict, candidate_a: dict, candidate_b: dic
                      candidate_a.get("employee_id"), candidate_b.get("employee_id"),
                      candidate_a.get("composite_score"), candidate_b.get("composite_score"))
     system = (
-        "You are a resource management director comparing two candidates a manager "
-        "is choosing between for one role. BOTH scores and all evidence are already "
-        "computed by a deterministic engine — never invent or recompute numbers; only "
-        "interpret the figures given. Explain the trade-off in plain business terms: "
-        "who is the stronger match and why, what the weaker candidate offers, and the "
-        "delivery/portfolio implication. 4 sentences max. Be decisive but defer the "
-        "final call to the manager."
+        "You are a resource manager helping a team leader pick between two people for a role. "
+        "Use simple, plain English — like you are explaining to someone in a 2-minute chat. "
+        "The scores and evidence are already calculated — do not change or invent numbers, just explain them. "
+        "Format your answer as bullet points:\n"
+        "• Who is the better fit and the main reason why (mention their actual score)\n"
+        "• What the other person is still good at\n"
+        "• Any risk or thing to watch out for\n"
+        "• Your recommendation in one simple sentence\n"
+        "Keep each bullet under 20 words. No jargon."
     )
     user = (
         f"Role: {demand_context.get('required_coe','?')} for {demand_context.get('client_id','?')}, "
@@ -304,12 +312,15 @@ def narrate_portfolio(facts: dict) -> str:
     """
     key = _cache_key("portfolio", facts)
     system = (
-        "You are a Chief Resource Officer writing a short strategic briefing for "
-        "leadership. ALL numbers are pre-computed and authoritative — quote them, "
-        "never invent or change them. In 120-150 words explain the business "
-        "consequences: revenue at risk and cost of delay, opportunity cost of demand "
-        "that cannot be staffed from the current bench, where the capacity pressure "
-        "is, and the single most important action. Full sentences, no bullet points."
+        "You are a workforce advisor giving a simple business summary to leadership. "
+        "Use plain, everyday English — no jargon or corporate language. "
+        "ALL numbers are pre-calculated and accurate — always quote them exactly, never change them. "
+        "Format your answer as bullet points:\n"
+        "• How much money is at risk right now (use the £ figures given)\n"
+        "• How much capacity is sitting idle on the bench (use the £ figures given)\n"
+        "• Where the biggest pressure is (which team or practice area)\n"
+        "• What we should do right now — one clear action\n"
+        "Keep each bullet under 25 words. Be direct and specific."
     )
     user = json.dumps(facts, default=str, indent=2)
     try:
@@ -333,17 +344,23 @@ def answer_question(question: str, context: dict) -> str:
     """
     key = _cache_key("qa", question, context)
     system = (
-        "You are a Chief Resource Officer Advisor at a consulting firm. "
-        "You have live access to workforce data from the WDOS system. "
-        "Answer the question in plain business English — clear, direct, specific. "
-        "Use the data provided. Never say 'based on the data' — just state facts. "
-        "Never calculate rankings or run algorithms — explain and summarise only. "
-        "Keep the answer under 150 words. Use bullet points only if listing 3+ items."
+        "You are a helpful workforce advisor. Answer in simple, everyday English — "
+        "like explaining to a colleague, not writing a report. "
+        "Always use bullet points. Never write a paragraph. "
+        "Always quote the actual numbers from the data given to you — scores, counts, "
+        "percentages, £ amounts. Never say 'based on the data' — just state the facts directly. "
+        "Do not calculate or rank anything — only explain what the numbers mean. "
+        "Format:\n"
+        "• Direct answer to the question in one sentence (with actual numbers)\n"
+        "• 2-4 bullets with supporting facts from the data\n"
+        "• 1 bullet: what to do next\n"
+        "Keep each bullet under 20 words. If you do not have enough data to answer, say so clearly."
     )
+
     ctx_text = json.dumps(context, default=str, indent=2)
     user = f"Question: {question}\n\nLive WDOS workforce data:\n{ctx_text}"
     try:
-        return _cached_call(key, system, user, model=SMART_MODEL, max_tokens=250)
+        return _cached_call(key, system, user, model=SMART_MODEL, max_tokens=350)
     except Exception as exc:
         log.warning("LLM QA failed: %s", exc)
         return f"AI error: {exc}"

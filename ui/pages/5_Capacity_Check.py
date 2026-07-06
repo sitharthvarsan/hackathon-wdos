@@ -96,7 +96,7 @@ with right:
             "Gap": f"{r['gap_fte']:+.0f}%",
             "Verdict": "✓ Covered" if r["can_cover"] else "✗ Shortfall",
         } for r in result["by_coe"]]
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
 
     if result["uncategorised_fte"] > 0:
         st.markdown(f"""<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;font-size:13px;color:#92400e">

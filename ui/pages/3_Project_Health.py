@@ -106,7 +106,7 @@ with tab_ramp:
             "Ends in (days)": i.days_delta, "Staff Released": i.headcount,
             "FTE Released": f"{i.total_fte:.0f}%",
         } for i in report.ramp_down]
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
     else:
         st.info("No projects ramping down in the next 30 days.")
 
