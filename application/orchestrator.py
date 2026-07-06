@@ -335,6 +335,55 @@ class WDOSApp:
         self._ensure_booted()
         return self._explainability.data_fingerprint(self._boot_reports)
 
+    def data_as_of(self) -> dict:
+        """
+        The dataset snapshot date — deliberately NOT the current system clock.
+
+        Every raw filename encodes its export date as a 6-digit YYMMDD prefix
+        (e.g. "01. 260624 employee_details.csv" = 24 Jun 2026). This parses
+        that prefix across all 8 raw files and returns the newest one as the
+        single "data as of" date, falling back to filesystem mtime for any
+        file that doesn't match the pattern. Kept separate from `booted_at`
+        (application runtime) so the UI never conflates data freshness with
+        "the app is running right now".
+        """
+        import re
+        from datetime import datetime as _dt
+        from config.settings import RAW_FILES
+
+        self._ensure_booted()
+        dates: list[date] = []
+        per_file: dict[str, str] = {}
+
+        for name, path in RAW_FILES.items():
+            m = re.match(r"^\d+\.\s*(\d{6})", path.name)
+            d: date | None = None
+            source = "mtime"
+            if m:
+                yy, mm, dd = int(m.group(1)[0:2]), int(m.group(1)[2:4]), int(m.group(1)[4:6])
+                try:
+                    d = date(2000 + yy, mm, dd)
+                    source = "filename"
+                except ValueError:
+                    d = None
+            if d is None and path.exists():
+                d = _dt.fromtimestamp(path.stat().st_mtime).date()
+            if d is not None:
+                dates.append(d)
+                per_file[name] = f"{d.isoformat()} ({source})"
+
+        as_of = max(dates) if dates else None
+        oldest = min(dates) if dates else None
+        return {
+            "as_of": as_of,
+            "oldest_file": oldest,
+            "spans_multiple_dates": bool(as_of and oldest and as_of != oldest),
+            "per_file": per_file,
+            "booted_at": self._boot_reports.get(
+                "employee", type("_", (), {"validated_at": None})()
+            ).validated_at if self._boot_reports else None,
+        }
+
     def cost_of_indecision(self, decided_demand_ids: set[str] | None = None) -> dict:
         """Revenue at risk from undecided CONFIRMED demands."""
         self._ensure_booted()
@@ -360,6 +409,19 @@ class WDOSApp:
         self._ensure_booted()
         return self._memory.get_override_breakdown()
 
+    def plan_quarter(self, demand_ids: list[str] | None = None,
+                     max_solve_seconds: int = 30):
+        """
+        ILP Planning Mode — optimal bulk assignment across many demands at once
+        (OR-Tools CP-SAT; greedy fallback if unavailable). Read-only: produces a
+        plan for review, never records a decision. Daily one-at-a-time decisions
+        stay in the Decision Engine + Decision Hub for governance.
+        """
+        self._ensure_booted()
+        from optimisation.ilp_optimizer import ILPOptimizer
+        ilp = ILPOptimizer(self._trust_engine, self._supply, self._demand, self._decision)
+        return ilp.solve(demand_ids=demand_ids, max_solve_seconds=max_solve_seconds)
+
     # ------------------------------------------------------------------
     # Strategic Advisor — parallel, read-only. Deterministic maths +
     # AI narration. Never writes back into any deterministic component.
@@ -369,6 +431,104 @@ class WDOSApp:
         """Deterministic portfolio-level business intelligence (no LLM)."""
         self._ensure_booted()
         return self._portfolio.compute(decided_demand_ids)
+
+    def value_insights(self) -> dict:
+        """
+        Cross-dataset business insights mined from the validated data —
+        deterministic, read-only composition over the Trust Engine frames.
+
+        Covers: ghost projects (ACTIVE with zero current staff), client
+        concentration of active delivery FTE, pipeline start-date slippage,
+        and the never-deployed bench cohort. Nothing here feeds back into
+        scoring; these are surfaced facts, recomputable from the raw files.
+        """
+        self._ensure_booted()
+        import pandas as pd
+
+        emp   = self._trust_engine.get("employee")
+        proj  = self._trust_engine.get("project")
+        alloc = self._trust_engine.get("allocation")
+        pipe  = self._trust_engine.get("pipeline")
+
+        cur = alloc[alloc["is_current"].fillna(False) & ~alloc["is_bau"].fillna(False)]
+
+        # ── Ghost projects: status ACTIVE, nobody currently allocated ────
+        active_p = (proj[proj["project_status"].astype(str).str.upper() == "ACTIVE"]
+                    .drop_duplicates("project_id"))
+        staffed_now = set(cur["project_id"].dropna())
+        ghost = active_p[~active_p["project_id"].isin(staffed_now)
+                         & ~active_p["is_bau"].fillna(False)]
+        ever_staffed = set(alloc[~alloc["is_bau"].fillna(False)]["project_id"].dropna())
+        ghost_items = [{
+            "project_id": str(r.project_id),
+            "client_id": str(r.client_id),
+            "project_type": str(getattr(r, "type_of_project", "—")),
+            "had_team": r.project_id in ever_staffed,
+        } for r in ghost.itertuples(index=False)]
+        never_staffed_n = sum(1 for g in ghost_items if not g["had_team"])
+
+        # ── Client concentration of active delivery FTE ──────────────────
+        proj_client = proj.drop_duplicates("project_id").set_index("project_id")["client_id"]
+        c2 = cur.copy()
+        c2["client"] = c2["project_id"].map(proj_client)
+        c2["fte"] = pd.to_numeric(c2["allocation_by_percentage"], errors="coerce").fillna(0)
+        by_client = c2.groupby("client")["fte"].sum().sort_values(ascending=False)
+        total_fte = float(by_client.sum()) or 1.0
+        conc_rows = [{"client": str(c), "fte": float(f), "share": float(f) / total_fte}
+                     for c, f in by_client.head(5).items()]
+
+        # ── Pipeline start-date slippage (original vs likely) ─────────────
+        slippage = {"with_both_dates": 0, "slipped": 0, "slip_rate": 0.0,
+                    "median_days": 0, "p75_days": 0}
+        if "original_requested_start_date" in pipe.columns:
+            # NOTE: sample is limited to demands whose likely_start_date survived
+            # the loader's date parse (~96 of 290 in the raw file — see the
+            # LIKELY_START_DATE parse-loss finding in WDOS_Value_Discovery.md).
+            o = pd.to_datetime(pipe["original_requested_start_date"], errors="coerce")
+            l = pd.to_datetime(pipe["likely_start_date"], errors="coerce")
+            both = pd.DataFrame({"o": o, "l": l}).dropna()
+            both["slip"] = (both["l"] - both["o"]).dt.days
+            slipped = both[both["slip"] > 0]
+            if len(both):
+                slippage = {
+                    "with_both_dates": int(len(both)),
+                    "slipped": int(len(slipped)),
+                    "slip_rate": round(len(slipped) / len(both), 4),
+                    "median_days": int(slipped["slip"].median()) if len(slipped) else 0,
+                    "p75_days": int(slipped["slip"].quantile(0.75)) if len(slipped) else 0,
+                }
+
+        # ── Never-deployed bench cohort + seniority mix ────────────────────
+        delivery = emp[emp["department_name"].astype(str).str.strip() == "Delivery"]
+        busy_ids = set(cur["employee_id"].dropna())
+        bench = delivery[~delivery["employee_id"].isin(busy_ids)]
+        ever_ids = set(alloc[~alloc["is_bau"].fillna(False)]["employee_id"].dropna())
+        never_deployed = int((~bench["employee_id"].isin(ever_ids)).sum())
+        tiers = pd.to_numeric(bench["grade_tier"], errors="coerce").dropna()
+        junior_share = float((tiers <= 2).mean()) if len(tiers) else 0.0
+
+        return {
+            "ghost_projects": {
+                "count": len(ghost_items),
+                "never_staffed": never_staffed_n,
+                "expired_teams": len(ghost_items) - never_staffed_n,
+                "items": ghost_items,
+            },
+            "client_concentration": {
+                "total_active_fte": total_fte,
+                "client_count": int(len(by_client)),
+                "top_client": conc_rows[0]["client"] if conc_rows else "—",
+                "top_share": conc_rows[0]["share"] if conc_rows else 0.0,
+                "top5_share": sum(r["share"] for r in conc_rows),
+                "rows": conc_rows,
+            },
+            "slippage": slippage,
+            "bench": {
+                "total": int(len(bench)),
+                "never_deployed": never_deployed,
+                "junior_share": junior_share,
+            },
+        }
 
     def narrate_portfolio(self, decided_demand_ids: set[str] | None = None) -> str:
         """Executive narration of the portfolio — numbers are deterministic; only prose is AI."""

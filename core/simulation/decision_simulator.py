@@ -140,8 +140,10 @@ class DecisionSimulator:
                     )
                     demands_losing.append(impact)
 
-        # Revenue estimate: FTE weeks = (fte_required/100) x number_of_weeks
-        weeks = 8.0  # default if not specified
+        # Revenue estimate: FTE weeks = (fte_required/100) x number_of_weeks.
+        # Uses the pipeline's real "Number of Weeks" when present; 8-week default
+        # only when the demand does not specify a duration.
+        weeks = float(demand.duration_weeks) if getattr(demand, "duration_weeks", None) else 8.0
         revenue_fte_weeks = (demand.fte_required / 100.0) * weeks * demand.probability
 
         return SimulationResult(

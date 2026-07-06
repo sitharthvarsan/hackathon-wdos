@@ -112,6 +112,17 @@ class ILPOptimizer:
 
         eligible: list[tuple[int, int, float]] = []  # (emp_idx, dem_idx, score)
         for d_idx, demand in enumerate(demands):
+            # Score ONCE per demand (recommend() already ranks every employee);
+            # calling it inside the employee loop would repeat the full scoring
+            # run len(employees) times for identical results.
+            try:
+                recs = self._de.recommend(demand.demand_id, top_k=9999,
+                                          include_resigning=include_resigning)
+                score_map = {r.employee_id: r.composite_score for r in recs}
+            except Exception:
+                logger.warning("ILP: recommend failed for %s — skipping demand", demand.demand_id)
+                continue
+
             for e_idx, emp in enumerate(employees):
                 # Grade hard-block
                 if demand.required_grade_min > 0 and emp.grade_tier >= 0:
@@ -124,15 +135,9 @@ class ILPOptimizer:
                 # Resigning guard
                 if emp.is_resigning and not include_resigning:
                     continue
-                # Score
-                try:
-                    recs = self._de.recommend(demand.demand_id, top_k=9999, include_resigning=include_resigning)
-                    score_map = {r.employee_id: r.composite_score for r in recs}
-                    score = score_map.get(emp.employee_id, 0.0)
-                    if score > 0.001:
-                        eligible.append((e_idx, d_idx, score))
-                except Exception:
-                    pass
+                score = score_map.get(emp.employee_id, 0.0)
+                if score > 0.001:
+                    eligible.append((e_idx, d_idx, score))
 
         logger.info("ILP: %d EligiblePairs (%.1f%% of full matrix)",
                     len(eligible), 100 * len(eligible) / max(1, len(demands) * len(employees)))

@@ -120,6 +120,12 @@ class DemandIntelligence:
             fte = self._parse_fte(getattr(row, "fte_required", None) or getattr(row, "_8", None))
             confidence_tier = str(getattr(row, "confidence_tier", "PROBABILISTIC"))
             probability = float(getattr(row, "probability", 0.50))
+            request_received = self._safe_date(getattr(row, "request_received", None))
+            _dur = getattr(row, "duration_weeks", None)
+            try:
+                duration_weeks = float(_dur) if _dur is not None and pd.notna(_dur) and float(_dur) > 0 else None
+            except (TypeError, ValueError):
+                duration_weeks = None
 
             # Overdue: start date is in the past AND demand not yet fulfilled
             is_overdue = (
@@ -147,6 +153,8 @@ class DemandIntelligence:
                 deal_stage=str(getattr(row, "deal_stage", "Unknown")),
                 data_confidence=str(getattr(row, "data_confidence", "LOW")),
                 is_overdue=is_overdue,
+                request_received=request_received,
+                duration_weeks=duration_weeks,
             )
             records.append(record)
 

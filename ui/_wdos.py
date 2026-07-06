@@ -173,6 +173,25 @@ def cached_portfolio(_app, decided_key: tuple = ()):
     return _app.portfolio_intelligence(set(decided_key) if decided_key else None)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def cached_insights(_app):
+    """Cross-dataset mined insights (ghost projects, concentration, slippage, bench cohort)."""
+    return _app.value_insights()
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def cached_data_as_of(_app):
+    """Dataset snapshot date (from filenames, not the system clock). Cached 30 min."""
+    return _app.data_as_of()
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def cached_project_index(_app):
+    """Lightweight (project_id, client_id) list for the global search. Cached 30 min."""
+    df = _app.engine.get("project").drop_duplicates("project_id")
+    return list(zip(df["project_id"].astype(str), df["client_id"].astype(str)))
+
+
 @st.cache_data(ttl=1800, show_spinner="Generating strategic narrative...")
 def cached_portfolio_narration(_app, decided_key: tuple = ()):
     """AI narration of the portfolio (numbers are deterministic; prose is AI)."""

@@ -33,42 +33,33 @@ st.divider()
 col_left, col_right = st.columns([2, 1])
 
 with col_left:
-    # ── CHAT INTERFACE ────────────────────────────────────────────────────────
+    # ── CHAT INTERFACE (native Streamlit chat) ────────────────────────────────
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
 
-    # Display history
+    if not st.session_state.chat_history:
+        with st.chat_message("assistant"):
+            st.markdown("Hi — ask me anything about the workforce. I explain the engine's "
+                        "numbers in plain English; I never calculate or rank myself. "
+                        "Try one of the quick questions on the right to get going.")
+
     for msg in st.session_state.chat_history:
-        if msg["role"] == "user":
-            st.markdown(f"""<div style="display:flex;justify-content:flex-end;margin:8px 0">
-              <div style="background:#7617A2;color:white;padding:10px 16px;border-radius:18px 18px 4px 18px;
-                          max-width:80%;font-size:14px">{msg['content']}</div>
-            </div>""", unsafe_allow_html=True)
-        else:
-            st.markdown(f"""<div style="display:flex;justify-content:flex-start;margin:8px 0">
-              <div style="margin-right:8px;font-size:20px">🤖</div>
-              <div style="background:#f9fafb;border:1px solid #e5e7eb;padding:12px 16px;
-                          border-radius:4px 18px 18px 18px;max-width:85%;font-size:14px;
-                          line-height:1.6;color:#111827">{msg['content']}</div>
-            </div>""", unsafe_allow_html=True)
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
 
-    # Input
-    st.markdown("<div style='margin-top:12px'>", unsafe_allow_html=True)
-    with st.form("chat_form", clear_on_submit=True):
-        user_q = st.text_input(
-            "Your question",
-            placeholder="Ask anything — e.g. 'Why is the health score moderate?' or 'Can we take on Project Alpha?'",
-            label_visibility="collapsed",
-        )
-        submitted = st.form_submit_button("Send →", type="primary", width='stretch')
-
-    if submitted and user_q.strip():
-        st.session_state.chat_history.append({"role": "user", "content": user_q})
-        with st.spinner("AI is thinking... (may take up to 30s on first request)"):
-            try:
-                answer = app.chat(user_q.strip())  # bypass stale Streamlit cache
-            except Exception as e:
-                answer = f"Error: {e}"
+    user_q = st.chat_input(
+        "Ask anything — e.g. 'Why is the health score moderate?' or 'Can we take on Project Alpha?'")
+    if user_q and user_q.strip():
+        st.session_state.chat_history.append({"role": "user", "content": user_q.strip()})
+        with st.chat_message("user"):
+            st.markdown(user_q.strip())
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking... (may take up to 30s on first request)"):
+                try:
+                    answer = app.chat(user_q.strip())
+                except Exception as e:
+                    answer = f"Error: {e}"
+            st.markdown(answer)
         st.session_state.chat_history.append({"role": "assistant", "content": answer})
         st.rerun()
 
@@ -83,8 +74,8 @@ with col_right:
 
     PRESETS = [
         # ── Practical examples the judges will recognise ──────────────────
-        ("🧑 Why EMP816?",        "Why is EMP816 the top recommendation for the most urgent confirmed demand? Walk me through the evidence."),
-        ("📊 Health Score",       "Explain the Decision Health Score — what does 69/100 mean, what are the four contributors, and what would move it above 75?"),
+        ("🧑 Why the top pick?",  "For the most urgent confirmed demand in the action queue, why is the current top-ranked candidate the best fit? Walk me through the evidence factors."),
+        ("📊 Health Score",       "Explain the Decision Health Score — what does the current score mean, what are the four contributors, and what would move it higher?"),
         ("🔴 Delivery Risk",      "Which projects are currently at the highest delivery risk and what specific dimension is failing — scope, schedule, quality, CSAT, or team?"),
         ("🧑‍💼 Hire 2 Engineers", "If we hired two additional Data Engineers right now, how would that change our capacity and which confirmed demands could we then cover?"),
         ("📋 Today's Decisions",  "Summarise all resourcing decisions made in today's session — who was assigned to what, and what revenue did that protect?"),

@@ -13,8 +13,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 import pandas as pd
 import streamlit as st
 from ui._wdos import (get_app, cached_allocation_report, cached_allocation_summary,
-                      cached_shadow)
+                      cached_shadow, cached_insights)
 from ui._components import inject_css, chip, page_header
+from ui._drawer import open_employee_drawer
 
 st.set_page_config(page_title="WDOS | Allocation Report", page_icon="📋", layout="wide")
 inject_css()
@@ -50,6 +51,18 @@ st.markdown(f"""<div style="background:#faf5ff;border:1px solid #e9d5ff;border-r
   and {summary.ending_within_30d} more free up within 30 days — while {summary.over_allocated} are over-committed.
   Rebalance before hiring.
 </div>""", unsafe_allow_html=True)
+
+try:
+    _ins = cached_insights(app)["bench"]
+    st.markdown(f"""<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;margin-top:6px;font-size:13px;color:#92400e">
+      <b>Bench composition (mined from allocation history):</b>
+      {_ins['never_deployed']} of the {_ins['total']} bench people have <b>never been on a client
+      project</b> — a first-deployment pool that needs shadowing/pairing, not just assignment.
+      And {_ins['junior_share']:.0%} of the bench is junior (grade tier ≤ 2) — spare capacity is
+      plentiful but <b>junior-heavy</b>; senior capacity is the real constraint.
+    </div>""", unsafe_allow_html=True)
+except Exception:
+    pass
 
 st.divider()
 
@@ -90,10 +103,13 @@ with tab_report:
     if sel_rows:
         picked = str(show.iloc[sel_rows[0]]["Employee"])
         st.session_state.profile_emp = picked
-        bc1, bc2 = st.columns([3, 2])
+        bc1, bc2, bc3 = st.columns([2.4, 1.4, 2.2])
         with bc1:
             st.success(f"Selected **{picked}**")
         with bc2:
+            if st.button("👁 Quick peek", width='stretch'):
+                open_employee_drawer(picked)
+        with bc3:
             if st.button(f"👤 Open {picked} — Employee 360° →", width='stretch',
                          type="primary"):
                 st.switch_page("pages/7_Employee_360.py")

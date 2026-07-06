@@ -50,6 +50,15 @@ class DemandRecord:
     deal_stage: str
     data_confidence: str        # HIGH | MEDIUM | LOW
     is_overdue: bool = False
+    request_received: date | None = None   # when the RM request landed (drives demand ageing)
+    duration_weeks: float | None = None    # engagement length from pipeline; None = unspecified
+
+    @property
+    def age_days(self) -> int | None:
+        """Days since the request was received — None when the pipeline has no date."""
+        if self.request_received is None:
+            return None
+        return max(0, (date.today() - self.request_received).days)
 
 
 @dataclass

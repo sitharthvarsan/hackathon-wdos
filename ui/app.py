@@ -1,16 +1,19 @@
 """
-WDOS Landing Page — decision-first home screen.
-The first thing a manager sees is: what decisions need to be made today.
+WDOS — entry point and navigation shell.
+
+Workflow-first navigation (Decide → Monitor → People → Govern) via st.navigation.
+This frame stays deliberately thin: page config + section registry + three
+cross-cutting, presentation-only conveniences that must appear on every page —
+the dataset "as of" indicator, the global search, and the presentation-mode
+exit strip. All content lives in ui/pages/*; all numbers live in the backend
+engine. Nothing here computes anything.
 """
 from __future__ import annotations
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from datetime import date
 import streamlit as st
-from ui._wdos import get_app, cached_ris, cached_risk, cached_cost_of_indecision
-from ui._components import inject_css, weekly_rev, urgency
 
 st.set_page_config(
     page_title="WDOS — Workforce Decision Operating System",
@@ -18,157 +21,150 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-inject_css()
 
-app = get_app()
+from ui._wdos import get_app, cached_data_as_of, cached_employee_ids, cached_project_index
 
-snap   = app.supply.get_snapshot()
-ris    = cached_ris(app)
-risk   = cached_risk(app)
-cost   = cached_cost_of_indecision(app, ())
-queue  = app.action_queue()
+if "presentation_mode" not in st.session_state:
+    st.session_state.presentation_mode = False
 
-overdue   = [d for d in queue if d.is_overdue]
-confirmed = [d for d in queue if d.confidence_tier == "CONFIRMED"]
-today_str = date.today().strftime("%A, %d %B %Y")
+# ── Presentation-mode exit strip ─────────────────────────────────────────────
+# Rendered above every page's content, but only while presentation mode is
+# active — since the sidebar (and its nav) is hidden in that mode, this is the
+# one way back that doesn't depend on which page the user is currently on.
+if st.session_state.presentation_mode:
+    ps1, ps2 = st.columns([8, 1])
+    with ps1:
+        st.caption("🖥️ Presentation mode — navigation hidden for screen sharing.")
+    with ps2:
+        if st.button("Exit", key="exit_presentation", width='stretch'):
+            st.session_state.presentation_mode = False
+            st.rerun()
 
-# ── HERO ────────────────────────────────────────────────────────────────────
-st.markdown(f"""
-<div style="padding:6px 0 8px">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px">
-    <span style="font-size:12px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;
-      background:linear-gradient(120deg,#0F0956,#7617A2 55%,#A11CC5);-webkit-background-clip:text;
-      background-clip:text;color:transparent">WDOS</span>
-    <span style="font-size:11px;color:#9ca3af;font-weight:600;letter-spacing:.4px">Workforce Decision Operating System</span>
-    <span style="flex:1"></span>
-    <span style="font-size:12px;color:#9ca3af;font-weight:500;letter-spacing:.4px;text-transform:uppercase">{today_str}</span>
-  </div>
-  <div style="font-size:28px;font-weight:900;color:#111827;margin:6px 0 4px">
-    You have <span style="color:#7617A2">{len(confirmed)} confirmed demands</span> waiting for a staffing decision.
-  </div>
-  <div style="font-size:14px;color:#6b7280">
-    Every day without a decision costs the firm money and puts client delivery at risk —
-    WDOS turns that backlog into ranked, evidence-backed actions.
-  </div>
-</div>
-""", unsafe_allow_html=True)
+pages = {
+    "Decide": [
+        st.Page("pages/0_Command_Center.py", title="Command Center",       icon="⚡", default=True),
+        st.Page("pages/1_Decision_Hub.py",   title="Decision Hub",         icon="🎯"),
+        st.Page("pages/5_Capacity_Check.py", title="Can We Take This On?", icon="🧭"),
+    ],
+    "Monitor": [
+        st.Page("pages/3_Project_Health.py",    title="Project Health",    icon="🩺"),
+        st.Page("pages/4_Allocation_Report.py", title="Allocation & Bench", icon="📋"),
+        st.Page("pages/8_Risk_Watchlist.py",    title="Risk Watchlist",    icon="⚠️"),
+    ],
+    "Plan": [
+        st.Page("pages/12_Workforce_Timeline.py",  title="Workforce Timeline",  icon="📅"),
+        st.Page("pages/14_Resource_Calendar.py",   title="Resource Calendar",   icon="📆"),
+        st.Page("pages/11_Forecast_Planning.py",   title="Forecast & Hiring",   icon="🔮"),
+        st.Page("pages/13_Planning_Mode.py",       title="Planning Mode (beta)", icon="🧠"),
+    ],
+    "People": [
+        st.Page("pages/7_Employee_360.py", title="Employee 360°", icon="👤"),
+    ],
+    "Govern": [
+        st.Page("pages/9_Decision_Journal.py", title="Decision Journal", icon="📜"),
+        st.Page("pages/10_Data_Trust.py",      title="Data Trust",       icon="🛡️"),
+        st.Page("pages/6_AI_Copilot.py",       title="AI Copilot",       icon="🤖"),
+    ],
+}
 
-st.divider()
+nav_position = "hidden" if st.session_state.presentation_mode else "sidebar"
+pg = st.navigation(pages, position=nav_position)
 
-# ── KPI CARDS ────────────────────────────────────────────────────────────────
-c1, c2, c3, c4, c5 = st.columns(5)
+if not st.session_state.presentation_mode:
+    with st.sidebar:
+        st.caption("**WDOS** · maths decides, language explains · "
+                   "every number is deterministic & auditable")
 
-with c1:
-    st.markdown(f"""<div class="wc wc-crit">
-      <div class="hero-num" style="color:#991b1b">{len(confirmed)}</div>
-      <div class="hero-label">Confirmed Demands</div>
-      <div style="font-size:12px;color:#9ca3af;margin-top:2px">Signed deals needing staff now</div>
-    </div>""", unsafe_allow_html=True)
+        # ── Dataset "as of" indicator ─────────────────────────────────────────
+        # Derived from the raw filenames' encoded export date, NOT the system
+        # clock — deliberately distinct from "app runtime" (booted_at) below.
+        try:
+            app = get_app()
+            info = cached_data_as_of(app)
+            as_of = info.get("as_of")
+            if as_of:
+                span_note = " (files span 2 dates)" if info.get("spans_multiple_dates") else ""
+                st.markdown(
+                    f'<div style="font-size:11px;color:#6b7280;padding:4px 0;'
+                    f'border-top:1px solid #EAE7F4;margin-top:4px">'
+                    f'📅 <b>Data as of:</b> {as_of:%d %b %Y}{span_note}'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+                booted = info.get("booted_at")
+                if booted:
+                    st.caption(f"App runtime: {str(booted)[:16].replace('T', ' ')}")
+        except Exception:
+            pass
 
-with c2:
-    ov_color = "#991b1b" if len(overdue) > 0 else "#065f46"
-    st.markdown(f"""<div class="wc wc-warn">
-      <div class="hero-num" style="color:{ov_color}">{len(overdue)}</div>
-      <div class="hero-label">Overdue Assignments</div>
-      <div style="font-size:12px;color:#9ca3af;margin-top:2px">Past their agreed start date</div>
-    </div>""", unsafe_allow_html=True)
+        st.divider()
 
-with c3:
-    st.markdown(f"""<div class="wc wc-crit">
-      <div class="rev-big">£{cost['weekly_revenue_at_risk_gbp']:,.0f}</div>
-      <div class="hero-label">Revenue at Risk / Week</div>
-      <div style="font-size:12px;color:#9ca3af;margin-top:2px">From unactioned confirmed deals</div>
-    </div>""", unsafe_allow_html=True)
+        # ── Global search / command palette ──────────────────────────────────
+        # Deterministic substring search across employees, demands, and projects
+        # — no LLM. Reuses the exact navigation patterns already used elsewhere
+        # (profile_emp, staged_demands + sel_demand, ph_focus_project).
+        st.markdown('<div style="font-size:11px;font-weight:800;color:#9ca3af;'
+                    'text-transform:uppercase;letter-spacing:.5px">🔍 Search</div>',
+                    unsafe_allow_html=True)
+        query = st.text_input("Search employees, demands, projects", key="global_search",
+                              placeholder="e.g. EMP123, CLIENT_9, DEMAND_0006",
+                              label_visibility="collapsed")
 
-with c4:
-    bench_color = "#065f46" if 0.10 <= snap.bench_rate <= 0.22 else "#92400e"
-    st.markdown(f"""<div class="wc wc-ok">
-      <div class="hero-num" style="color:{bench_color}">{snap.bench_count}</div>
-      <div class="hero-label">Staff Available Now</div>
-      <div style="font-size:12px;color:#9ca3af;margin-top:2px">{snap.bench_rate:.1%} of delivery team ready</div>
-    </div>""", unsafe_allow_html=True)
+        if query and len(query.strip()) >= 2:
+            q = query.strip().lower()
+            results: list[dict] = []
 
-with c5:
-    ris_color = "#065f46" if ris.ris_score >= 75 else ("#92400e" if ris.ris_score >= 55 else "#991b1b")
-    st.markdown(f"""<div class="wc">
-      <div class="hero-num" style="color:{ris_color}">{ris.ris_score:.0f}<span style="font-size:18px;font-weight:500">/100</span></div>
-      <div class="hero-label">Workforce Health Score</div>
-      <div style="font-size:12px;color:#9ca3af;margin-top:2px">{ris.label}</div>
-    </div>""", unsafe_allow_html=True)
+            try:
+                for emp_id in cached_employee_ids(app):
+                    if q in emp_id.lower():
+                        results.append({"kind": "emp", "id": emp_id,
+                                        "label": f"👤 {emp_id}", "sub": "Employee"})
+                    if len(results) >= 20:
+                        break
+            except Exception:
+                pass
 
-st.divider()
+            try:
+                for d in app.demand.get_catalog():
+                    hay = f"{d.demand_id} {d.client_id} {d.project_name or ''}".lower()
+                    if q in hay:
+                        results.append({
+                            "kind": "dem", "id": d.demand_id,
+                            "label": f"🎯 {d.demand_id}",
+                            "sub": f"{d.client_id} · {d.confidence_tier}",
+                        })
+                    if len(results) >= 30:
+                        break
+            except Exception:
+                pass
 
-# ── RECOMMENDED ACTIONS + CTA ────────────────────────────────────────────────
-col_left, col_right = st.columns([3, 1])
+            try:
+                for pid, cid in cached_project_index(app):
+                    if q in pid.lower() or q in cid.lower():
+                        results.append({"kind": "proj", "id": pid,
+                                        "label": f"🏗 {pid}", "sub": cid})
+                    if len(results) >= 40:
+                        break
+            except Exception:
+                pass
 
-with col_left:
-    st.markdown('<div class="sec">Recommended Immediate Actions</div>', unsafe_allow_html=True)
-    action_html = []
+            if not results:
+                st.caption("No matches.")
+            else:
+                for r in results[:8]:
+                    if st.button(r["label"], key=f"gsr_{r['kind']}_{r['id']}",
+                                width='stretch', help=r["sub"]):
+                        if r["kind"] == "emp":
+                            st.session_state.profile_emp = r["id"]
+                            st.switch_page("pages/7_Employee_360.py")
+                        elif r["kind"] == "dem":
+                            st.session_state.staged_demands = [r["id"]]
+                            st.session_state.sel_demand = r["id"]
+                            st.switch_page("pages/1_Decision_Hub.py")
+                        else:
+                            st.session_state.ph_focus_project = r["id"]
+                            st.switch_page("pages/3_Project_Health.py")
+                if len(results) > 8:
+                    st.caption(f"+{len(results) - 8} more — refine your search.")
 
-    for demand in (overdue + confirmed)[:3]:
-        level, color, desc = urgency(demand)
-        rev = weekly_rev(demand.fte_required)
-        dot = "🔴" if color == "red" else ("🟡" if color == "amber" else "🔵")
-        project = demand.project_name if demand.project_name and demand.project_name != demand.client_id else demand.client_id
-        coe_text = demand.required_coe if demand.required_coe.lower() not in ("unknown", "") else "Consulting"
-        action_html.append(f"""
-        <div class="wc" style="cursor:default">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <span style="font-weight:700;font-size:14px">{dot} Assign staff to <span style="color:#7617A2">{project}</span></span>
-            <span class="chip chip-{color}">{level}</span>
-          </div>
-          <span style="font-size:13px;color:#6b7280">{coe_text} role · {demand.fte_required:.0f}% FTE · </span>
-          <span style="font-size:13px;color:#991b1b;font-weight:600">£{rev:,.0f}/week at risk</span>
-          <span style="font-size:13px;color:#9ca3af"> · {desc}</span>
-        </div>""")
-
-    try:
-        coe_df = app.supply.get_coe_breakdown()
-        worst = coe_df[coe_df["over_allocated"] > 0].sort_values("over_allocated", ascending=False)
-        if not worst.empty:
-            w = worst.iloc[0]
-            action_html.append(f"""
-        <div class="wc wc-warn">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px">⚠️ Address overloaded staff — <span style="color:#92400e">{w['coe']}</span> practice</div>
-          <span style="font-size:13px;color:#6b7280">{int(w['over_allocated'])} employees over capacity · redeployment or workload review recommended</span>
-        </div>""")
-    except Exception:
-        pass
-
-    st.markdown("".join(action_html), unsafe_allow_html=True)
-
-with col_right:
-    st.markdown('<div class="sec">Start Here</div>', unsafe_allow_html=True)
-    st.markdown("""<div class="wc" style="text-align:center;padding:14px 12px">
-      <div style="font-size:32px;margin-bottom:4px">⚡</div>
-      <div style="font-weight:800;font-size:15px;color:#7617A2;margin-bottom:4px">Decision Hub</div>
-      <div style="font-size:12px;color:#6b7280;line-height:1.5">
-        Review AI recommendations,<br>simulate impact, approve.
-      </div>
-    </div>""", unsafe_allow_html=True)
-    if st.button("▶  Start Decision Queue", type="primary", width='stretch'):
-        st.switch_page("pages/1_Decision_Hub.py")
-    st.write("")
-    if st.button("📊  Executive Dashboard", width='stretch'):
-        st.switch_page("pages/2_Executive_Dashboard.py")
-    if st.button("🩺  Project Health", width='stretch'):
-        st.switch_page("pages/3_Project_Health.py")
-    if st.button("📋  Allocation Report", width='stretch'):
-        st.switch_page("pages/4_Allocation_Report.py")
-    if st.button("👤  Employee 360°", width='stretch'):
-        st.switch_page("pages/7_Employee_360.py")
-    if st.button("🧭  Can We Take This On?", width='stretch'):
-        st.switch_page("pages/5_Capacity_Check.py")
-    if st.button("🤖  AI Copilot", width='stretch'):
-        st.switch_page("pages/6_AI_Copilot.py")
-
-st.divider()
-
-# ── SECONDARY HEALTH ─────────────────────────────────────────────────────────
-st.markdown('<div class="sec">Current Workforce Status</div>', unsafe_allow_html=True)
-h1, h2, h3, h4, h5 = st.columns(5)
-h1.metric("Decision Health Score",    f"{ris.ris_score:.1f}/100", ris.label)
-h2.metric("Delivery Staff",           snap.delivery_employees,    f"{snap.bench_count} available")
-h3.metric("Overloaded Staff",         snap.over_allocated_count,  "over capacity", delta_color="inverse")
-h4.metric("Burnout Risk Alerts",      risk.summary().get("BURNOUT", 0), "on 3+ projects", delta_color="inverse")
-h5.metric("Single Points of Failure", risk.summary().get("SPE", 0),    "projects at risk", delta_color="inverse")
+pg.run()

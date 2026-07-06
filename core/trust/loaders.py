@@ -318,6 +318,17 @@ def load_pipeline(path: Path) -> pd.DataFrame:
         else:
             df["likely_start_date"] = None
 
+    # Demand ageing + real engagement duration — raw fields that were always in
+    # the pipeline file but previously not loaded (Request Received, Number of Weeks)
+    if "request_received" in df.columns:
+        df["request_received"] = _parse_date_col(df["request_received"])
+    else:
+        df["request_received"] = None
+    if "number_of_weeks" in df.columns:
+        df["duration_weeks"] = pd.to_numeric(df["number_of_weeks"], errors="coerce")
+    else:
+        df["duration_weeks"] = None
+
     # Identify deal stage column — normalised name may be "deal_stage_hubspot" after _normalise_columns
     stage_col = next(
         (c for c in df.columns if "stage" in c.lower()),

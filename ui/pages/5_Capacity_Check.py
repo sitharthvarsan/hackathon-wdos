@@ -111,3 +111,10 @@ with right:
        f"Shortfall of {result['total_shortfall_fte']:.0f}% FTE (~{result['total_shortfall_fte']/100:.1f} people). "
        "Redeploy from ramp-down projects or trigger hiring before committing."}
     </div>""", unsafe_allow_html=True)
+
+    st.write("")
+    if st.button(f"🎯 Stage these {len(chosen_ids)} demand(s) in the Decision Hub →",
+                 type="primary", width='stretch'):
+        st.session_state.staged_demands = list(chosen_ids)
+        st.session_state.sel_demand = None
+        st.switch_page("pages/1_Decision_Hub.py")
